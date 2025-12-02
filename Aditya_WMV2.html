@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Wealth Workspace [Final V10]</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+                extend: {
+                    colors: {
+                        slate: { 850: '#1e293b', 900: '#0f172a' },
+                        primary: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' }
+                    },
+                    boxShadow: { 'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)' },
+                    animation: { 'pop-in': 'popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards' },
+                    keyframes: { popIn: { '0%': { opacity: 0, transform: 'scale(0.9)' }, '100%': { opacity: 1, transform: 'scale(1)' } } }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { -webkit-font-smoothing: antialiased; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .animate-enter { animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .card-draggable { cursor: grab; }
+        .card-draggable:active { cursor: grabbing; }
+        .drop-zone-active { background-color: #eff6ff !important; border-color: #3b82f6 !important; }
+        
+        /* Browser Tabs */
+        .tab-active { background-color: #f8fafc; border-bottom-color: #f8fafc; color: #0f172a; font-weight: 600; border-top: 2px solid #3b82f6; }
+        .tab-inactive { background-color: #e2e8f0; color: #64748b; border-bottom: 1px solid #cbd5e1; border-top: 2px solid transparent; }
+        .tab-inactive:hover { background-color: #f1f5f9; }
+    </style>
+</head>
+<body class="bg-gray-50 text-slate-900 h-screen overflow-hidden flex">
+    <div id="root" class="w-full h-full flex"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- ICONS (FIXED) ---
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const icons = {
+                msg: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>,
+                home: <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>,
+                pie: <g><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></g>,
+                users: <g><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></g>,
+                bell: <g><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></g>,
+                search: <g><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></g>,
+                sparkles: <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/>,
+                arrowRight: <g><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></g>,
+                x: <g><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></g>,
+                check: <polyline points="20 6 9 17 4 12"/>,
+                more: <g><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></g>,
+                calendar: <g><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></g>,
+                linkedin: <g><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></g>,
+                trendingUp: <g><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></g>,
+                alert: <g><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></g>,
+                file: <g><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></g>,
+                plus: <g><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></g>,
+                briefcase: <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />,
+                // FIXED: Wrapped target in Group <g>
+                target: <g><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></g>
+            };
+            return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className}>{icons[name] || icons.home}</svg>;
+        }
+
+        // --- SUB-COMPONENTS (High Fidelity) ---
+
+        const NavIcon = ({ name, active }) => (
+            <div className={`w-10 h-10 flex items-center justify-center rounded-xl mb-3 transition-all cursor-pointer ${active ? 'bg-slate-800 text-white shadow-lg shadow-slate-500/30' : 'text-slate-400 hover:bg-slate-100 hover:text-slate-600'}`}>
+                <Icon name={name} size={20} />
+            </div>
+        );
+
+        const AreaChart = () => (
+            <div className="w-full h-full relative pointer-events-none">
+                <svg viewBox="0 0 300 100" className="w-full h-full overflow-visible">
+                    <defs>
+                        <linearGradient id="gradient" x1="0" x2="0" y1="0" y2="1">
+                            <stop offset="0%" stopColor="#10b981" stopOpacity="0.2"/>
+                            <stop offset="100%" stopColor="#10b981" stopOpacity="0"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M0,80 C40,70 60,90 100,50 C140,10 180,40 220,30 C260,20 280,0 300,20 L300,100 L0,100 Z" fill="url(#gradient)" />
+                    <path d="M0,80 C40,70 60,90 100,50 C140,10 180,40 220,30 C260,20 280,0 300,20" fill="none" stroke="#10b981" strokeWidth="2" />
+                </svg>
+                <div className="absolute top-0 right-0 bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-100">+12.4%</div>
+            </div>
+        );
+
+        const InsightCard = ({ title, subtext, icon, iconColor, badge, badgeColor, dataId, isDraggable = true }) => {
+            const handleDragStart = (e) => {
+                if (!isDraggable) return;
+                e.dataTransfer.setData("application/json", JSON.stringify({ title, subtext, id: dataId }));
+                e.dataTransfer.effectAllowed = "copy";
+            };
+
+            return (
+                <div 
+                    draggable={isDraggable}
+                    onDragStart={handleDragStart}
+                    className={`bg-white p-5 rounded-xl border border-slate-200 shadow-soft transition-all 
+                        ${isDraggable ? 'hover:shadow-md cursor-grab active:cursor-grabbing card-draggable' : 'opacity-100'}`}
+                >
+                    <div className="flex justify-between items-start mb-4">
+                        <div className={`p-2 rounded-lg ${iconColor}`}>{icon}</div>
+                        {badge && <span className={`text-xs font-mono px-1.5 py-0.5 rounded ${badgeColor}`}>{badge}</span>}
+                    </div>
+                    <h3 className="font-semibold text-slate-800 mb-1 pointer-events-none">{title}</h3>
+                    <p className="text-xs text-slate-500 pointer-events-none">{subtext}</p>
+                </div>
+            );
+        };
+
+        const BentoCard = ({ title, children, className = "", onClose }) => (
+            <div className={`bg-white rounded-2xl border border-slate-200 shadow-soft p-5 flex flex-col relative group transition-all duration-300 hover:border-slate-300 ${className}`}>
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{title}</h3>
+                    {onClose && (
+                        <button onClick={onClose} className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-300 hover:text-red-500">
+                            <Icon name="x" size={14} />
+                        </button>
+                    )}
+                </div>
+                <div className="flex-1 min-h-0 flex flex-col">{children}</div>
+            </div>
+        );
+
+        // --- MAIN APPLICATION ---
+
+        function App() {
+            // TABS STATE
+            const [tabs, setTabs] = useState([{ id: 'home', label: 'Overview', type: 'home' }]);
+            const [activeTabId, setActiveTabId] = useState('home');
+
+            const [messages, setMessages] = useState([]);
+            const [inputValue, setInputValue] = useState('');
+            const [chatState, setChatState] = useState('IDLE');
+            
+            // WIDGET STATE
+            const [activeChips, setActiveChips] = useState(['Reminders', 'Financials', 'Client Intel', 'Notes']);
+            const [suggestedPrompts, setSuggestedPrompts] = useState(['Check Schedule', 'Portfolio Drift']);
+            const [isDragOver, setIsDragOver] = useState(false);
+
+            // --- TAB LOGIC ---
+            const addTab = (id, label, type) => {
+                if (tabs.find(t => t.id === id)) {
+                    setActiveTabId(id);
+                    return;
+                }
+                setTabs(prev => [...prev, { id, label, type }]);
+                setActiveTabId(id);
+                // Context Switch Logic
+                if(type === 'dashboard') {
+                    setSuggestedPrompts(['Draw from LinkedIn', 'Deep Dive Financials', 'Build Strategy']);
+                }
+            };
+
+            const closeTab = (e, id) => {
+                e.stopPropagation();
+                if (tabs.length === 1) return; 
+                const newTabs = tabs.filter(t => t.id !== id);
+                setTabs(newTabs);
+                if (id === activeTabId) setActiveTabId(newTabs[newTabs.length - 1].id);
+            };
+
+            // --- WIDGET LOGIC ---
+            const removeWidget = (widget) => setActiveChips(prev => prev.filter(c => c !== widget));
+            const addWidget = () => setActiveChips(['Reminders', 'Financials', 'Client Intel', 'Notes']); 
+
+            // --- CHAT LOGIC ---
+            const handleSend = (text = inputValue, droppedItem = null) => {
+                if (!text.trim() && !droppedItem) return;
+                
+                setMessages(prev => [...prev, { role: 'user', content: text }]);
+                setInputValue('');
+                setChatState('THINKING');
+
+                setTimeout(() => {
+                    // Scenario A: Dropped Item Logic
+                    if (droppedItem) {
+                        if (droppedItem.id === 'drift') {
+                            setMessages(prev => [...prev, { 
+                                role: 'ai', 
+                                content: `Analyzing ${droppedItem.title}... \n\nI've detected the deviation. I'm opening the Portfolio Workbench to simulate the rebalancing trades.`,
+                                meta: { confidence: '99%', time: '0.8s' }
+                            }]);
+                            addTab('workbench', 'Portfolio Workbench', 'workbench');
+                            setSuggestedPrompts(['Execute Rebalance', 'Export PDF']);
+                        } else {
+                             setMessages(prev => [...prev, { 
+                                role: 'ai', 
+                                content: `Analyzing ${droppedItem.title}...`,
+                                meta: { confidence: 'High', time: '0.2s' }
+                            }]);
+                        }
+                    } 
+                    // Scenario B: Typing/Click Logic
+                    else {
+                        const lower = text.toLowerCase();
+                        
+                        // 1. Initial Meeting Request
+                        if (lower.includes('schedule') || lower.includes('meeting')) {
+                             setMessages(prev => [...prev, { 
+                                role: 'ai', 
+                                content: "I've checked your calendar. You have a high priority portfolio review coming up.",
+                                type: 'meeting_card',
+                                meta: { confidence: '98%', time: '0.4s' }
+                            }]);
+                            setSuggestedPrompts(['Prepare John Doe']);
+                        } 
+                        // 2. Open John Doe Dashboard
+                        else if (lower.includes('prepare') || lower.includes('john')) {
+                            setMessages(prev => [...prev, { 
+                                role: 'ai', 
+                                content: "Accessing CRM... Loading John Doe's workspace.",
+                                meta: { confidence: '99%', time: '1.2s' }
+                            }]);
+                            addTab('johndoe', 'John Doe', 'dashboard');
+                            // Prompts update automatically in addTab, but ensuring here:
+                            setSuggestedPrompts(['Draw from LinkedIn', 'Deep Dive Financials', 'Build Strategy']);
+                        } 
+                        // 3. BUILD STRATEGY (NEW FEATURE)
+                        else if (lower.includes('strategy')) {
+                             setMessages(prev => [...prev, { 
+                                role: 'ai', 
+                                content: "I've generated a Tax-Alpha strategy based on his Q3 losses vs current gains. I've added the visualization to the canvas.",
+                                meta: { confidence: '99%', time: '1.5s' }
+                            }]);
+                            // Add Widget
+                            if (!activeChips.includes('Strategy')) setActiveChips(prev => ['Strategy', ...prev]);
+                            
+                            // Follow up after short delay
+                            setTimeout(() => {
+                                setMessages(prev => [...prev, { 
+                                    role: 'ai', 
+                                    content: "I've flagged 3 compliance notes related to this strategy. Would you like to review the full details in the dossier?",
+                                    type: 'dossier_cta', // New CTA Type
+                                    meta: { confidence: 'High', time: '0.1s' }
+                                }]);
+                            }, 800);
+                        }
+                        else {
+                            setMessages(prev => [...prev, { 
+                                role: 'ai', 
+                                content: "I'm a prototype. Try typing 'Schedule' or 'Build Strategy'.",
+                                meta: { confidence: 'Low', time: '0.1s' }
+                            }]);
+                        }
+                    }
+                    setChatState('IDLE');
+                }, 1000);
+            };
+
+            // --- DRAG HANDLERS ---
+            const onDrop = (e) => {
+                e.preventDefault();
+                setIsDragOver(false);
+                const data = e.dataTransfer.getData("application/json");
+                if (data) {
+                    const parsed = JSON.parse(data);
+                    handleSend(`Analyze this insight: ${parsed.title}`, parsed);
+                }
+            };
+
+            const activeTab = tabs.find(t => t.id === activeTabId);
+
+            return (
+                <div className="flex w-full h-full font-sans antialiased text-sm">
+                    
+                    {/* 1. LEFT RAIL */}
+                    <div className="w-[70px] bg-slate-900 flex flex-col items-center py-6 shrink-0 z-30">
+                        <div className="w-8 h-8 bg-gradient-to-tr from-blue-500 to-indigo-600 rounded-lg mb-8 flex items-center justify-center text-white font-bold text-lg shadow-lg">W</div>
+                        <NavIcon name="msg" active />
+                        <NavIcon name="pie" />
+                        <NavIcon name="users" />
+                        <div className="mt-auto">
+                            <div className="w-8 h-8 rounded-full bg-indigo-500 border-2 border-slate-700 flex items-center justify-center text-xs text-white font-medium">J</div>
+                        </div>
+                    </div>
+
+                    {/* 2. CHAT PANEL */}
+                    <div 
+                        className={`w-[420px] bg-white border-r border-slate-200 flex flex-col relative z-20 shadow-xl transition-colors duration-200 ${isDragOver ? 'drop-zone-active' : ''}`}
+                        onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+                        onDragLeave={(e) => { e.preventDefault(); setIsDragOver(false); }}
+                        onDrop={onDrop}
+                    >
+                        {isDragOver && (
+                            <div className="absolute inset-0 bg-blue-50/50 z-50 flex items-center justify-center border-2 border-blue-500 border-dashed m-2 rounded-xl pointer-events-none">
+                                <div className="bg-white px-4 py-2 rounded-lg shadow-sm text-blue-600 font-semibold flex items-center gap-2">
+                                    <Icon name="file" /> Drop to Analyze
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="h-16 border-b border-slate-100 flex items-center justify-between px-6">
+                            <div className="flex items-center gap-2">
+                                <span className="font-semibold text-slate-800 text-base">Assistant</span>
+                                <span className="bg-slate-100 text-slate-500 text-[10px] font-mono px-1.5 py-0.5 rounded">v10.0</span>
+                            </div>
+                            <button className="text-slate-400 hover:text-slate-600"><Icon name="more" /></button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-transparent">
+                            {messages.length === 0 && (
+                                <div className="mt-20 text-center">
+                                    <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl mx-auto flex items-center justify-center mb-4">
+                                        <Icon name="sparkles" size={24} />
+                                    </div>
+                                    <h2 className="text-lg font-semibold text-slate-800">Good Morning, Jacob</h2>
+                                    <p className="text-slate-500 mt-2 max-w-[260px] mx-auto text-xs">
+                                        <b>Tip:</b> Type <span className="font-mono bg-slate-100 px-1 rounded">"Check Schedule"</span> to prep for meetings.
+                                        <br/><br/>
+                                        Drag <span className="font-mono bg-slate-100 px-1 rounded">Drift</span> cards here to analyze.
+                                    </p>
+                                </div>
+                            )}
+
+                            {messages.map((m, i) => (
+                                <div key={i} className={`flex flex-col animate-enter ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+                                    <span className="text-[10px] text-slate-400 mb-1 px-1">{m.role === 'user' ? 'You' : 'Wealth AI'}</span>
+                                    <div className={`max-w-[90%] p-4 rounded-2xl text-sm leading-relaxed shadow-sm whitespace-pre-wrap ${m.role === 'user' ? 'bg-slate-100 text-slate-900 rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-700 rounded-tl-sm'}`}>
+                                        {m.content}
+                                    </div>
+                                    {m.role === 'ai' && m.meta && (
+                                        <div className="flex gap-3 mt-1.5 px-1 text-[10px] text-slate-300 font-mono">
+                                            <span className="flex items-center gap-1"><Icon name="check" size={10}/> {m.meta.confidence}</span>
+                                            <span>{m.meta.time}</span>
+                                        </div>
+                                    )}
+                                    
+                                    {/* Meeting Card */}
+                                    {m.type === 'meeting_card' && (
+                                        <div className="mt-3 w-[90%] bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-blue-400 transition-colors cursor-pointer group" onClick={() => { addTab('johndoe', 'John Doe', 'dashboard'); setSuggestedPrompts(['Draw from LinkedIn', 'Deep Dive Financials', 'Build Strategy']); }}>
+                                            <div className="flex items-start gap-3">
+                                                <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center shrink-0"><Icon name="calendar" /></div>
+                                                <div className="flex-1">
+                                                    <h4 className="font-semibold text-slate-800">John Doe: Portfolio Review</h4>
+                                                    <div className="flex items-center gap-2 text-xs text-slate-500 mt-1"><span className="bg-slate-100 px-1.5 py-0.5 rounded">10:00 AM</span><span>•</span><span>Zoom</span></div>
+                                                </div>
+                                                <div className="mt-1 text-slate-300 group-hover:text-blue-600"><Icon name="arrowRight" /></div>
+                                            </div>
+                                            <div className="mt-3 pt-3 border-t border-slate-50 flex gap-2">
+                                                 <span className="text-[10px] font-medium bg-green-50 text-green-700 px-2 py-0.5 rounded-full border border-green-100">Prepare Context</span>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Dossier CTA (NEW) */}
+                                    {m.type === 'dossier_cta' && (
+                                        <div className="mt-3 w-[90%] bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                                            <div className="flex items-center gap-3 mb-3">
+                                                <div className="w-8 h-8 bg-slate-800 text-white rounded-lg flex items-center justify-center"><Icon name="file" size={16}/></div>
+                                                <div>
+                                                    <h4 className="font-semibold text-slate-800 text-xs">Client Dossier: John Doe</h4>
+                                                    <p className="text-[10px] text-slate-400">Restricted Access • Updated 1m ago</p>
+                                                </div>
+                                            </div>
+                                            <button className="w-full bg-slate-800 text-white text-xs font-medium py-2 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-2">
+                                                View Full Dossier <Icon name="arrowRight" size={12}/>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                            {chatState === 'THINKING' && <div className="flex items-center gap-2 text-slate-400 text-xs px-2"><div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div><div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-75"></div><div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce delay-150"></div></div>}
+                            <div className="h-24"></div> 
+                        </div>
+
+                        <div className="absolute bottom-0 w-full bg-white/80 backdrop-blur-md border-t border-slate-200 p-4 pb-6">
+                            
+                            {/* CONTEXT CHIPS */}
+                            {activeTabId === 'johndoe' && (
+                                <div className="flex gap-2 mb-3 px-1 animate-enter">
+                                    <div className="flex items-center gap-1.5 bg-slate-800 text-white pl-2 pr-3 py-1 rounded-full text-xs font-medium shadow-md">
+                                        <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></div>
+                                        John Doe
+                                    </div>
+                                    <div className="flex items-center gap-1.5 bg-white border border-slate-200 text-slate-600 px-3 py-1 rounded-full text-xs font-medium">Dossier</div>
+                                    <div className="flex items-center gap-1.5 bg-white border border-slate-200 text-slate-600 px-3 py-1 rounded-full text-xs font-medium">Q3 Report</div>
+                                </div>
+                            )}
+
+                            {messages.length > 0 && chatState !== 'THINKING' && (
+                                <div className="flex gap-2 mb-3 overflow-x-auto hide-scrollbar">
+                                    {suggestedPrompts.map((p, i) => (
+                                        <button key={i} onClick={() => handleSend(p)} className="whitespace-nowrap flex items-center gap-1.5 bg-slate-50 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"><Icon name="sparkles" size={10} className="text-purple-500" />{p}</button>
+                                    ))}
+                                </div>
+                            )}
+                            <div className="relative group">
+                                <input className="w-full bg-white border border-slate-300 rounded-xl pl-4 pr-12 py-3.5 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400" placeholder="Type a command or drop a card here..." value={inputValue} onChange={(e) => setInputValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSend()} />
+                                <button onClick={() => handleSend()} className={`absolute right-2 top-2 p-1.5 rounded-lg transition-all ${inputValue ? 'bg-blue-600 text-white shadow-md hover:bg-blue-700' : 'bg-slate-100 text-slate-400'}`}><Icon name="arrowRight" size={16} /></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* 3. MAIN CANVAS */}
+                    <div className="flex-1 bg-slate-100 relative flex flex-col h-full overflow-hidden pt-3">
+                        
+                        {/* TAB BAR */}
+                        <div className="flex items-end px-3 gap-2 overflow-x-auto hide-scrollbar border-b border-slate-300 shrink-0">
+                            {tabs.map(tab => (
+                                <div 
+                                    key={tab.id}
+                                    onClick={() => setActiveTabId(tab.id)}
+                                    className={`group flex items-center gap-2 pl-3 pr-2 py-2 rounded-t-lg text-xs cursor-pointer select-none transition-colors border-l border-r border-transparent relative top-[1px]
+                                        ${activeTabId === tab.id ? 'tab-active bg-slate-50 text-slate-900 shadow-sm z-10' : 'tab-inactive'}`}
+                                    style={{ maxWidth: '200px', minWidth: '120px' }}
+                                >
+                                    <div className="truncate flex-1 font-medium">{tab.label}</div>
+                                    <button onClick={(e) => closeTab(e, tab.id)} className="p-0.5 rounded-md hover:bg-black/10 text-transparent group-hover:text-current"><Icon name="x" size={10}/></button>
+                                </div>
+                            ))}
+                            <button className="p-2 text-slate-400 hover:bg-slate-200 rounded-lg mb-1"><Icon name="plus" size={14}/></button>
+                        </div>
+
+                        {/* CONTENT AREA */}
+                        <div className="flex-1 bg-slate-50 overflow-hidden relative border-t border-slate-200 shadow-sm z-0">
+                            
+                            <div className="h-14 bg-white border-b border-slate-200 flex justify-between items-center px-8 shadow-sm">
+                                <div className="flex items-center gap-3 text-sm">
+                                    <span className="text-slate-400 hover:text-slate-800 cursor-pointer">Workspace</span><span className="text-slate-300">/</span>
+                                    <span className="font-semibold text-slate-900">{tabs.find(t=>t.id === activeTabId)?.label}</span>
+                                </div>
+                                <div className="flex items-center gap-4">
+                                    <button className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-full relative"><Icon name="check" /><span className="absolute top-1 right-1 w-4 h-4 bg-blue-500 text-white text-[9px] font-bold flex items-center justify-center rounded-full border border-white">5</span></button>
+                                </div>
+                            </div>
+
+                            <div className="h-full overflow-y-auto p-8 pb-20">
+                                
+                                {/* VIEW 1: HOME */}
+                                {activeTab?.type === 'home' && (
+                                    <div className="max-w-4xl mx-auto mt-12 animate-enter">
+                                        <h1 className="text-3xl font-semibold text-slate-900 mb-2 tracking-tight">Morning, Jacob</h1>
+                                        <p className="text-slate-500 mb-8">You have 4 priority items. Type "Schedule" to prep for meetings.</p>
+                                        <div className="grid grid-cols-2 gap-6">
+                                            <InsightCard title="Portfolio Drift" subtext="Natwar Portfolio is over-indexed in Emerging Markets." icon={<Icon name="trendingUp" />} iconColor="bg-amber-50 text-amber-600" badge="-4.2%" badgeColor="text-red-500 bg-red-50" dataId="drift" isDraggable={true}/>
+                                            <InsightCard title="Tax Harvesting" subtext="Harvest $12k in losses across Fixed Income assets." icon={<Icon name="sparkles" />} iconColor="bg-purple-50 text-purple-600" badge="Oppty" badgeColor="text-emerald-600 bg-emerald-50" dataId="tax" isDraggable={true}/>
+                                            <InsightCard title="RMD Alert" subtext="Sarah Smith turns 73. Distribution required by Dec 31." icon={<Icon name="alert" />} iconColor="bg-red-50 text-red-600" badge="Urgent" badgeColor="text-red-600 bg-red-50" dataId="rmd" isDraggable={true}/>
+                                            <InsightCard title="Meeting Prep" subtext="2 high-net-worth clients. Check Chat Assistant." icon={<Icon name="users" />} iconColor="bg-blue-50 text-blue-600" badge="Today" badgeColor="text-slate-500 bg-slate-100" dataId="prep" isDraggable={false}/>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* VIEW 2: DASHBOARD (John Doe) */}
+                                {activeTab?.type === 'dashboard' && (
+                                    <div className="max-w-6xl mx-auto animate-enter">
+                                        <div className="mb-6 flex items-center gap-2">
+                                            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest mr-2">Layout:</span>
+                                            {activeChips.map(chip => (
+                                                <div key={chip} className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-all hover:border-slate-300 hover:shadow-md cursor-pointer select-none">
+                                                    {chip}<button onClick={() => removeWidget(chip)} className="text-slate-400 hover:text-red-500"><Icon name="x" size={12}/></button>
+                                                </div>
+                                            ))}
+                                            <button onClick={addWidget} className="text-xs text-blue-600 font-medium px-2 hover:underline">+ Add Widget</button>
+                                        </div>
+                                        
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-min pb-20">
+                                            {/* NEW STRATEGY WIDGET (Injected via Chat) */}
+                                            {activeChips.includes('Strategy') && (
+                                                <BentoCard title="Generated Strategy: Tax Alpha" className="md:col-span-2 bg-slate-800 text-white border-slate-700 shadow-lg" onClose={() => removeWidget('Strategy')}>
+                                                    <div className="flex gap-6 h-full items-center">
+                                                        <div className="flex-1">
+                                                            <div className="flex items-end gap-2 mb-2">
+                                                                <span className="text-3xl font-light text-white">$14,200</span>
+                                                                <span className="text-xs text-emerald-400 font-bold bg-emerald-500/20 px-2 py-0.5 rounded">SAVED</span>
+                                                            </div>
+                                                            <p className="text-slate-400 text-xs mb-4">Projected Tax Liability Reduction</p>
+                                                            <div className="space-y-2">
+                                                                <div className="flex justify-between text-xs text-slate-300"><span>Current Liability</span><span>$42,500</span></div>
+                                                                <div className="w-full bg-slate-700 h-1.5 rounded-full"><div className="bg-red-500 h-full w-[80%]"></div></div>
+                                                                <div className="flex justify-between text-xs text-emerald-300 font-bold"><span>Post-Strategy</span><span>$28,300</span></div>
+                                                                <div className="w-full bg-slate-700 h-1.5 rounded-full"><div className="bg-emerald-500 h-full w-[50%]"></div></div>
+                                                            </div>
+                                                        </div>
+                                                        <div className="w-px h-24 bg-slate-700"></div>
+                                                        <div className="flex-1 space-y-3">
+                                                            <div className="flex items-center gap-2 text-xs text-slate-300"><Icon name="check" size={14} className="text-emerald-500"/> Harvest $32k in Bond Losses</div>
+                                                            <div className="flex items-center gap-2 text-xs text-slate-300"><Icon name="check" size={14} className="text-emerald-500"/> Swap VWO → IEMG (30 Days)</div>
+                                                            <div className="flex items-center gap-2 text-xs text-slate-300"><Icon name="target" size={14} className="text-blue-500"/> Yield Uplift: +0.45%</div>
+                                                        </div>
+                                                    </div>
+                                                </BentoCard>
+                                            )}
+
+                                            {/* Standard Widgets */}
+                                            {activeChips.includes('Reminders') && (
+                                                <BentoCard title="Tasks & Reminders" className="md:col-span-1" onClose={() => removeWidget('Reminders')}>
+                                                    <div className="space-y-3 mt-2">
+                                                        <div className="flex items-start gap-3 p-2 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer group">
+                                                            <div className="mt-0.5 text-slate-300 group-hover:text-blue-500"><Icon name="check" size={16}/></div>
+                                                            <div><p className="text-sm font-medium text-slate-800 line-through decoration-slate-300 text-slate-400">Review Morning Brief</p></div>
+                                                        </div>
+                                                        <div className="flex items-start gap-3 p-2 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer group">
+                                                            <div className="mt-0.5 w-4 h-4 rounded border border-slate-300 group-hover:border-blue-500 bg-white"></div>
+                                                            <div>
+                                                                <p className="text-sm font-medium text-slate-800">Wire Transfer: Tuition</p>
+                                                                <div className="flex gap-2 mt-1"><span className="text-[10px] bg-red-100 text-red-700 px-1.5 rounded font-medium">Due Today</span><span className="text-[10px] text-slate-400">$45,000</span></div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </BentoCard>
+                                            )}
+
+                                            {activeChips.includes('Financials') && (
+                                                <BentoCard title="Portfolio Performance" className="md:col-span-2" onClose={() => removeWidget('Financials')}>
+                                                    <div className="flex h-full gap-6">
+                                                        <div className="flex-1 flex flex-col justify-center">
+                                                            <div className="flex items-baseline gap-2 mb-1"><span className="text-3xl font-bold text-slate-900 tracking-tight">$4,230,000</span><span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">+12.4%</span></div>
+                                                            <p className="text-xs text-slate-400 mb-4">Total Assets Under Management</p>
+                                                            <div className="w-full h-2 bg-slate-100 rounded-full flex overflow-hidden mb-2"><div className="w-[60%] bg-blue-500"></div><div className="w-[25%] bg-indigo-500"></div><div className="w-[15%] bg-slate-300"></div></div>
+                                                            <div className="flex justify-between text-[10px] text-slate-400 font-medium"><span className="flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div> Equity (60%)</span><span className="flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-indigo-500"></div> Fixed (25%)</span><span className="flex items-center gap-1"><div className="w-1.5 h-1.5 rounded-full bg-slate-300"></div> Cash (15%)</span></div>
+                                                        </div>
+                                                        <div className="flex-1 h-32 pt-2"><AreaChart /></div>
+                                                    </div>
+                                                </BentoCard>
+                                            )}
+                                            
+                                            {activeChips.includes('Client Intel') && (
+                                                <BentoCard title="Client Dossier" className="md:col-span-1 md:row-span-2" onClose={() => removeWidget('Client Intel')}>
+                                                     <div className="text-center py-4 border-b border-slate-100 mb-4">
+                                                        <div className="w-16 h-16 bg-gradient-to-br from-slate-200 to-slate-300 rounded-full mx-auto flex items-center justify-center text-slate-600 text-xl font-bold border-4 border-white shadow-sm mb-3">JD</div>
+                                                        <h2 className="font-bold text-slate-900">John Doe</h2>
+                                                        <p className="text-xs text-blue-600 font-medium flex items-center justify-center gap-1 mt-1"><Icon name="linkedin" size={12}/> Senior VP @ TechCorp</p>
+                                                     </div>
+                                                     <div className="space-y-4">
+                                                        <div><h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">Tags</h4><div className="flex flex-wrap gap-2"><span className="text-[10px] font-medium bg-slate-100 text-slate-600 px-2 py-1 rounded border border-slate-200">Accredited</span><span className="text-[10px] font-medium bg-amber-50 text-amber-700 px-2 py-1 rounded border border-amber-100">Liquidity Event</span></div></div>
+                                                     </div>
+                                                </BentoCard>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* VIEW 3: SIMULATION WORKBENCH */}
+                                {activeTab?.type === 'workbench' && (
+                                    <div className="max-w-5xl mx-auto animate-enter">
+                                        <div className="flex justify-between items-end mb-6">
+                                            <div>
+                                                <h1 className="text-2xl font-bold text-slate-900">Portfolio Workbench</h1>
+                                                <div className="flex items-center gap-2 mt-1">
+                                                    <span className="text-[10px] bg-slate-800 text-white px-1.5 py-0.5 rounded font-mono">SCENARIO</span>
+                                                    <p className="text-slate-500 text-sm">Drift Correction (Emerging Markets)</p>
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-2">
+                                                <button className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-xs font-medium hover:bg-slate-50 shadow-sm">Save Scenario</button>
+                                                <button className="bg-blue-600 text-white px-4 py-2 rounded-lg text-xs font-medium hover:bg-blue-700 shadow-lg shadow-blue-500/30 flex items-center gap-2"><Icon name="briefcase" size={14}/> Execute Trades</button>
+                                            </div>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-6 mb-8">
+                                            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+                                                <h3 className="font-bold text-slate-400 text-[10px] uppercase tracking-widest mb-4">Current State</h3>
+                                                <div className="flex items-end gap-2 mb-2"><span className="text-4xl font-light text-slate-900">18.2%</span><span className="text-sm text-red-500 font-medium mb-1">High Drift</span></div>
+                                                <p className="text-xs text-slate-400">Emerging Markets Exposure</p>
+                                                <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-4"><div className="bg-amber-500 h-full w-[85%]"></div></div>
+                                            </div>
+                                            <div className="bg-white p-6 rounded-xl border border-blue-200 shadow-sm relative overflow-hidden ring-1 ring-blue-100">
+                                                <h3 className="font-bold text-blue-500 text-[10px] uppercase tracking-widest mb-4">Simulated State</h3>
+                                                <div className="flex items-end gap-2 mb-2"><span className="text-4xl font-light text-slate-900">14.0%</span><span className="text-sm text-emerald-600 font-medium mb-1 flex items-center gap-1"><Icon name="check" size={12}/> Target Met</span></div>
+                                                <p className="text-xs text-slate-400">Emerging Markets Exposure</p>
+                                                <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-4"><div className="bg-emerald-500 h-full w-[65%]"></div></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
